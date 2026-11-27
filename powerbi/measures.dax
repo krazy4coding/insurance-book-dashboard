@@ -1,0 +1,33 @@
+// Power BI measures to rebuild this dashboard in Power BI Desktop
+// Table name: Members (import data/medical_costs_clean.csv)
+
+Members In View = COUNTROWS ( Members )
+
+Median Charges = MEDIAN ( Members[charges] )
+
+Average Charges = AVERAGE ( Members[charges] )
+
+Total Charges = SUM ( Members[charges] )
+
+Smoker Share =
+DIVIDE (
+    CALCULATE ( COUNTROWS ( Members ), Members[smoker] = "yes" ),
+    COUNTROWS ( Members )
+)
+
+Smoker Share Of Charges =
+DIVIDE (
+    CALCULATE ( [Total Charges], Members[smoker] = "yes" ),
+    [Total Charges]
+)
+
+// Compares the current filter selection to the whole book
+Average vs Book =
+VAR BookAvg = CALCULATE ( [Average Charges], ALL ( Members ) )
+RETURN DIVIDE ( [Average Charges] - BookAvg, BookAvg )
+
+Obese Smoker Share Of Charges =
+DIVIDE (
+    CALCULATE ( [Total Charges], Members[smoker] = "yes", Members[bmi_class] = "Obese", ALL ( Members ) ),
+    CALCULATE ( [Total Charges], ALL ( Members ) )
+)

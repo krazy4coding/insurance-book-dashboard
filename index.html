@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Health Insurance Cost Drivers Dashboard</title>
+<style>
+  :root { --ink:#1a202c; --muted:#718096; --line:#e2e8f0; --bg:#f7fafc; --card:#fff;
+          --red:#c53030; --blue:#2b6cb0; --gray:#a0aec0; --amber:#d69e2e; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color:var(--ink); background:var(--bg); }
+  header { padding:24px 28px 8px; }
+  h1 { margin:0 0 4px; font-size:22px; }
+  header p { margin:0; color:var(--muted); font-size:14px; }
+  .filters { display:flex; flex-wrap:wrap; gap:12px; padding:12px 28px; align-items:end; }
+  .filters label { display:flex; flex-direction:column; font-size:12px; color:var(--muted); gap:4px; }
+  select, input[type=range] { font-size:14px; padding:6px 8px; border:1px solid var(--line); border-radius:6px; background:#fff; min-width:130px; }
+  button { font-size:13px; padding:7px 12px; border:1px solid var(--line); border-radius:6px; background:#fff; cursor:pointer; }
+  .kpis { display:grid; grid-template-columns: repeat(auto-fit, minmax(170px,1fr)); gap:12px; padding:8px 28px; }
+  .kpi { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
+  .kpi .label { font-size:12px; color:var(--muted); }
+  .kpi .value { font-size:26px; font-weight:650; margin-top:4px; }
+  .kpi .sub { font-size:12px; color:var(--muted); margin-top:2px; }
+  .grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(420px,1fr)); gap:12px; padding:12px 28px 28px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
+  .card h2 { font-size:15px; margin:0 0 2px; }
+  .card .note { font-size:12px; color:var(--muted); margin:0 0 8px; }
+  svg text { font-size:11px; fill:#4a5568; }
+  .legend { display:flex; gap:14px; font-size:12px; color:var(--muted); margin-top:4px; }
+  .legend span::before { content:""; display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:5px; vertical-align:-1px; background:var(--c); }
+  .insight { background:#fff5f5; border:1px solid #fed7d7; border-radius:10px; padding:12px 16px; margin:4px 28px 0; font-size:14px; }
+  #tip { position:fixed; pointer-events:none; background:#1a202c; color:#fff; font-size:12px; padding:6px 8px; border-radius:6px; display:none; }
+  footer { padding:0 28px 28px; font-size:12px; color:var(--muted); }
+  @media (max-width:520px) { .grid { grid-template-columns:1fr; padding:12px; } .kpis, .filters { padding-left:12px; padding-right:12px; } .insight{margin:4px 12px 0;} }
+</style>
+</head>
+<body>
+<header>
+  <h1>Health Insurance Cost Drivers</h1>
+  <p>1,337 individual health plan members. Use the filters to explore what drives annual medical charges.</p>
+</header>
+
+<div class="filters">
+  <label>Region<select id="f-region"><option value="all">All regions</option></select></label>
+  <label>Sex<select id="f-sex"><option value="all">All</option><option>female</option><option>male</option></select></label>
+  <label>Smoker<select id="f-smoker"><option value="all">All</option><option value="yes">Smokers</option><option value="no">Non-smokers</option></select></label>
+  <label>BMI class<select id="f-bmi"><option value="all">All</option><option>Underweight</option><option>Normal</option><option>Overweight</option><option>Obese</option></select></label>
+  <label>Max age: <b id="age-out">64</b><input id="f-age" type="range" min="18" max="64" value="64"></label>
+  <button id="reset">Reset filters</button>
+</div>
+
+<div class="kpis">
+  <div class="kpi"><div class="label">Members in view</div><div class="value" id="k-members"></div><div class="sub" id="k-members-sub"></div></div>
+  <div class="kpi"><div class="label">Median annual charges</div><div class="value" id="k-median"></div><div class="sub">half of members cost less than this</div></div>
+  <div class="kpi"><div class="label">Average annual charges</div><div class="value" id="k-mean"></div><div class="sub" id="k-mean-sub"></div></div>
+  <div class="kpi"><div class="label">Smokers</div><div class="value" id="k-smoke"></div><div class="sub" id="k-smoke-sub"></div></div>
+</div>
+
+<div class="insight" id="insight"></div>
+
+<div class="grid">
+  <div class="card">
+    <h2>Smoking and weight multiply each other</h2>
+    <p class="note">Median annual charges by BMI class</p>
+    <div id="c-bmi"></div>
+    <div class="legend"><span style="--c:var(--gray)">Non-smoker</span><span style="--c:var(--red)">Smoker</span></div>
+  </div>
+  <div class="card">
+    <h2>Costs climb steadily with age</h2>
+    <p class="note">Median annual charges by age band</p>
+    <div id="c-age"></div>
+    <div class="legend"><span style="--c:var(--gray)">Non-smoker</span><span style="--c:var(--red)">Smoker</span></div>
+  </div>
+  <div class="card">
+    <h2>Every member, by age and cost</h2>
+    <p class="note">Each dot is one member. Hover for details.</p>
+    <div id="c-scatter"></div>
+    <div class="legend"><span style="--c:var(--gray)">Non-smoker</span><span style="--c:var(--red)">Smoker</span></div>
+  </div>
+  <div class="card">
+    <h2>Region matters less than you'd think</h2>
+    <p class="note">Median annual charges by region</p>
+    <div id="c-region"></div>
+  </div>
+</div>
+
+<footer>
+  Data: public medical cost dataset (Lantz, <i>Machine Learning with R</i>), one duplicate row removed. Built by Kimberly Dugger with HTML, CSS, and JavaScript, no libraries.
+  Analysis and cleaning steps are in <code>data_prep_analysis.ipynb</code>.
+</footer>
+<div id="tip"></div>
+
+<script src="data/dashboard_data.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const money = v => "$" + Math.round(v).toLocaleString();
+const kfmt = v => v >= 1000 ? "$" + (v / 1000).toFixed(v >= 10000 ? 0 : 1) + "K" : "$" + Math.round(v);
+const median = a => { if (!a.length) return 0; const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0;
+const RED = "#c53030", GRAY = "#a0aec0", BLUE = "#2b6cb0";
+const NS = "http://www.w3.org/2000/svg";
+const tip = $("tip");
+
+[...new Set(MEMBERS.map(m => m.region))].sort().forEach(r => {
+  const o = document.createElement("option"); o.value = r; o.textContent = r[0].toUpperCase() + r.slice(1); $("f-region").appendChild(o);
+});
+
+function el(tag, attrs, parent, text) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (text !== undefined) e.textContent = text;
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function hover(node, html) {
+  node.addEventListener("mousemove", ev => { tip.innerHTML = html; tip.style.display = "block"; tip.style.left = (ev.clientX + 12) + "px"; tip.style.top = (ev.clientY + 12) + "px"; });
+  node.addEventListener("mouseleave", () => tip.style.display = "none");
+}
+function svgBox(id, h) {
+  const host = $(id); host.innerHTML = "";
+  const w = Math.max(300, host.clientWidth || 420);
+  const s = el("svg", { width: w, height: h, viewBox: `0 0 ${w} ${h}` }, host);
+  return { s, w, h };
+}
+
+// grouped bars: categories x [non-smoker, smoker]
+function grouped(id, rows, cats, key) {
+  const { s, w, h } = svgBox(id, 230), pad = { l: 46, r: 8, t: 14, b: 26 };
+  const vals = cats.map(c => ["no", "yes"].map(sm => {
+    const a = rows.filter(r => r[key] === c && r.smoker === sm).map(r => r.charges);
+    return { v: median(a), n: a.length, sm };
+  }));
+  const max = Math.max(1, ...vals.flat().map(d => d.v)) * 1.12;
+  const y = v => pad.t + (h - pad.t - pad.b) * (1 - v / max);
+  for (let t = 0; t <= 4; t++) {
+    const v = max / 4 * t;
+    el("line", { x1: pad.l, x2: w - pad.r, y1: y(v), y2: y(v), stroke: "#edf2f7" }, s);
+    el("text", { x: pad.l - 6, y: y(v) + 4, "text-anchor": "end" }, s, kfmt(v));
+  }
+  const gw = (w - pad.l - pad.r) / cats.length, bw = Math.min(28, gw / 3);
+  cats.forEach((c, i) => {
+    const cx = pad.l + gw * i + gw / 2;
+    vals[i].forEach((d, j) => {
+      if (!d.n) return;
+      const x = cx + (j ? 2 : -bw - 2);
+      const r = el("rect", { x, y: y(d.v), width: bw, height: y(0) - y(d.v), fill: d.sm === "yes" ? RED : GRAY, rx: 2 }, s);
+      hover(r, `<b>${c}, ${d.sm === "yes" ? "smoker" : "non-smoker"}</b><br>Median ${money(d.v)}<br>${d.n} members`);
+      el("text", { x: x + bw / 2, y: y(d.v) - 4, "text-anchor": "middle" }, s, kfmt(d.v));
+    });
+    el("text", { x: cx, y: h - 8, "text-anchor": "middle" }, s, c);
+  });
+}
+
+function scatter(id, rows) {
+  const { s, w, h } = svgBox(id, 230), pad = { l: 46, r: 8, t: 10, b: 26 };
+  const max = 65000;
+  const x = a => pad.l + (w - pad.l - pad.r) * (a - 18) / 46;
+  const y = v => pad.t + (h - pad.t - pad.b) * (1 - v / max);
+  for (let t = 0; t <= 4; t++) {
+    const v = 15000 * t; if (v > max) break;
+    el("line", { x1: pad.l, x2: w - pad.r, y1: y(v), y2: y(v), stroke: "#edf2f7" }, s);
+    el("text", { x: pad.l - 6, y: y(v) + 4, "text-anchor": "end" }, s, kfmt(v));
+  }
+  [20, 30, 40, 50, 60].forEach(a => el("text", { x: x(a), y: h - 8, "text-anchor": "middle" }, s, a));
+  rows.forEach(r => {
+    const c = el("circle", { cx: x(r.age), cy: y(r.charges), r: 3, fill: r.smoker === "yes" ? RED : GRAY, "fill-opacity": 0.6 }, s);
+    hover(c, `Age ${r.age}, ${r.sex}, BMI ${r.bmi}<br>${r.smoker === "yes" ? "Smoker" : "Non-smoker"}, ${r.region}<br><b>${money(r.charges)}</b>`);
+  });
+}
+
+function hbars(id, rows) {
+  const regions = [...new Set(MEMBERS.map(m => m.region))];
+  const data = regions.map(r => { const a = rows.filter(m => m.region === r).map(m => m.charges); return { r, v: median(a), n: a.length }; })
+    .filter(d => d.n).sort((a, b) => b.v - a.v);
+  const { s, w } = svgBox(id, 40 + data.length * 40), pad = { l: 86, r: 60 };
+  const max = Math.max(1, ...data.map(d => d.v));
+  data.forEach((d, i) => {
+    const yy = 14 + i * 40, bw = (w - pad.l - pad.r) * d.v / max;
+    el("text", { x: pad.l - 8, y: yy + 17, "text-anchor": "end" }, s, d.r[0].toUpperCase() + d.r.slice(1));
+    const r = el("rect", { x: pad.l, y: yy, width: bw, height: 24, fill: BLUE, rx: 3, "fill-opacity": 0.85 }, s);
+    hover(r, `<b>${d.r}</b><br>Median ${money(d.v)}<br>${d.n} members`);
+    el("text", { x: pad.l + bw + 6, y: yy + 17 }, s, money(d.v));
+  });
+}
+
+function filtered() {
+  const f = { region: $("f-region").value, sex: $("f-sex").value, smoker: $("f-smoker").value, bmi: $("f-bmi").value, age: +$("f-age").value };
+  return MEMBERS.filter(m => (f.region === "all" || m.region === f.region) && (f.sex === "all" || m.sex === f.sex) &&
+    (f.smoker === "all" || m.smoker === f.smoker) && (f.bmi === "all" || m.bmi_class === f.bmi) && m.age <= f.age);
+}
+
+function render() {
+  $("age-out").textContent = $("f-age").value;
+  const rows = filtered(), c = rows.map(r => r.charges), all = MEMBERS.map(r => r.charges);
+  const smokers = rows.filter(r => r.smoker === "yes");
+  $("k-members").textContent = rows.length.toLocaleString();
+  $("k-members-sub").textContent = `${(rows.length / MEMBERS.length * 100).toFixed(0)}% of the book`;
+  $("k-median").textContent = rows.length ? money(median(c)) : "n/a";
+  $("k-mean").textContent = rows.length ? money(mean(c)) : "n/a";
+  $("k-mean-sub").textContent = rows.length ? `${(mean(c) / mean(all) * 100 - 100).toFixed(0)}% vs whole book` : "";
+  $("k-smoke").textContent = rows.length ? (smokers.length / rows.length * 100).toFixed(0) + "%" : "n/a";
+  const tot = c.reduce((a, b) => a + b, 0), sTot = smokers.reduce((a, b) => a + b.charges, 0);
+  $("k-smoke-sub").textContent = tot ? `but ${(sTot / tot * 100).toFixed(0)}% of total charges` : "";
+
+  const os = MEMBERS.filter(m => m.smoker === "yes" && m.bmi_class === "Obese");
+  const osCost = os.reduce((a, b) => a + b.charges, 0) / all.reduce((a, b) => a + b, 0);
+  $("insight").innerHTML = `<b>Key insight:</b> Obese smokers are ${(os.length / MEMBERS.length * 100).toFixed(0)}% of members but ${(osCost * 100).toFixed(0)}% of all charges, with a median of ${money(median(os.map(m => m.charges)))} a year. A smoking cessation program aimed at this group is the highest value wellness investment in this book.`;
+
+  grouped("c-bmi", rows, ["Underweight", "Normal", "Overweight", "Obese"], "bmi_class");
+  grouped("c-age", rows, ["18-29", "30-39", "40-49", "50-59", "60-64"], "age_band");
+  scatter("c-scatter", rows);
+  hbars("c-region", rows);
+}
+
+["f-region", "f-sex", "f-smoker", "f-bmi", "f-age"].forEach(id => $(id).addEventListener("input", render));
+$("reset").addEventListener("click", () => { ["f-region", "f-sex", "f-smoker", "f-bmi"].forEach(id => $(id).value = "all"); $("f-age").value = 64; render(); });
+window.addEventListener("resize", render);
+render();
+</script>
+</body>
+</html>
